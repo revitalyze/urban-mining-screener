@@ -118,7 +118,7 @@ npm run dev
 ```
 
 - The Vite dev server runs at: http://localhost:5173.
-- Configure CORS and authentication domains as described in:
+- Settings are described in:
   - Installation: [`docs/installation.md`](docs/installation.md)
   - Configuration: [`docs/configuration.md`](docs/configuration.md)
 

@@ -6,9 +6,8 @@ Configures middleware, database, and API routers for the backend service.
 
 import os
 from fastapi import FastAPI, Request, HTTPException, Depends, Response
-from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
-from itsdangerous import URLSafeSerializer, BadSignature
+from itsdangerous import URLSafeTimedSerializer, BadSignature
 from pydantic import BaseModel
 
 from app.routes.building_estimation import building_estimation_router
@@ -70,7 +69,9 @@ Base.metadata.create_all(bind=engine)
 # Simple password auth (cookie)
 # ----------------------------
 COOKIE_NAME = "ums_auth"
-_serializer = URLSafeSerializer(settings.AUTH_SECRET, salt="ums-cookie")
+SESSION_MAX_AGE_SECONDS = 7 * 24 * 60 * 60
+# The salt changes with the cookie's rules, so a cookie set under older ones is refused.
+_serializer = URLSafeTimedSerializer(settings.AUTH_SECRET, salt="ums-cookie-lax")
 
 
 def _is_cookie_secure() -> bool:
@@ -82,18 +83,22 @@ class LoginBody(BaseModel):
     password: str
 
 
-def verify_session(request: Request):
-    """Dependency to protect API routes with a signed cookie."""
+def _is_signed_in(request: Request) -> bool:
     token = request.cookies.get(COOKIE_NAME)
     if not token:
-        raise HTTPException(status_code=401, detail="Unauthorized")
+        return False
     try:
-        payload = _serializer.loads(token)
-        if payload.get("ok") is True:
-            return True
-    except BadSignature:
-        pass
-    raise HTTPException(status_code=401, detail="Unauthorized")
+        payload = _serializer.loads(token, max_age=SESSION_MAX_AGE_SECONDS)
+    except BadSignature:  # also raised for an expired cookie
+        return False
+    return payload.get("ok") is True
+
+
+def verify_session(request: Request):
+    """Dependency to protect API routes with a signed cookie."""
+    if not _is_signed_in(request):
+        raise HTTPException(status_code=401, detail="Unauthorized")
+    return True
 
 
 @app.post("/auth/login", include_in_schema=False)
@@ -102,14 +107,13 @@ def auth_login(body: LoginBody, response: Response):
     if body.password != settings.APP_PASSWORD:
         raise HTTPException(status_code=401, detail="Invalid credentials")
     token = _serializer.dumps({"ok": True})
-    # Use SameSite='none' when cookies are Secure (production/HTTPS) to allow cross-site contexts.
-    # In non-secure environments (development/docker), fall back to 'lax' to avoid rejection.
-    same_site = "none" if _is_cookie_secure() else "lax"
+    # SameSite=Lax: the browser leaves the cookie off requests another website triggers.
+    # The backend serves the frontend itself, so the app needs it for its own site only.
     response.set_cookie(
         key=COOKIE_NAME,
         value=token,
         httponly=True,
-        samesite=same_site,
+        samesite="lax",
         secure=_is_cookie_secure(),
         path="/",
     )
@@ -126,31 +130,11 @@ def auth_logout(response: Response):
 @app.get("/auth/status", include_in_schema=False)
 def auth_status(request: Request):
     """Public endpoint to check whether the current cookie is valid."""
-    token = request.cookies.get(COOKIE_NAME)
-    if not token:
-        return {"authenticated": False}
-    try:
-        _serializer.loads(token)
-        return {"authenticated": True}
-    except BadSignature:
-        return {"authenticated": False}
+    return {"authenticated": _is_signed_in(request)}
 
 
-# Add CORS middleware to allow cross-origin requests from any origin
-app.add_middleware(
-    CORSMiddleware,
-    allow_origins=[
-        "http://localhost:5173",
-        "http://localhost:3000",
-        "http://localhost:8080",
-        "http://127.0.0.1:8000",
-    ],
-    allow_origin_regex=r"^https?://(localhost(:\d+)?|.*\.azurewebsites\.net)$",
-    allow_credentials=True,
-    allow_methods=["*"],  # Allow all methods
-    allow_headers=["*"],  # Allow all headers
-    expose_headers=["set-cookie"],  # expose Set-Cookie for debugging if needed
-)
+# No CORS: only the app's own pages may call the API. The dev server passes /api and
+# /auth on to the backend (frontend/vite.config.ts), so it needs none either.
 
 # Include API routers for different functional areas
 app.include_router(csv_router, prefix="/api", dependencies=[Depends(verify_session)])

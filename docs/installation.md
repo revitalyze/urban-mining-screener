@@ -1,6 +1,6 @@
 # Installation and Setup
 
-This guide explains how to set up Urban Mining Screener (UMS) for local development and Docker-based runs. It also covers migrations, ports, and troubleshooting for CORS, cookies, and database connectivity.
+This guide explains how to set up Urban Mining Screener (UMS) for local development and Docker-based runs. It also covers migrations, ports, and troubleshooting for cookies and database connectivity.
 
 - Frontend dev server: Vite on port 5173
 - Backend dev server: FastAPI (uvicorn) on port 8000
@@ -12,7 +12,7 @@ Important files:
 - Container build: [Dockerfile](../Dockerfile)
 - Env example: [.env.example](../.env.example)
 - Backend entry: [main.py](../main.py)
-- CORS/settings: [app/config.py](../app/config.py)
+- Settings: [app/config.py](../app/config.py)
 - Frontend config: [frontend/vite.config.ts](../frontend/vite.config.ts), [frontend/package.json](../frontend/package.json)
 
 ## Prerequisites
@@ -27,7 +27,7 @@ Important files:
 
 - In Docker/production, the SPA (frontend build) is served statically by the backend at the root path ("/"). See static mount behavior in [main.py](../main.py).
 - The container startup script will check database connectivity and run Alembic migrations automatically. See [entrypoint.sh](../entrypoint.sh).
-- CORS is permissive for local development and selected deployment domains. See [main.py](../main.py) and [app/config.py](../app/config.py).
+- Only the app's own pages may call the API (no CORS). See [main.py](../main.py).
 - The backend requires secrets to start (APP_PASSWORD and AUTH_SECRET). See [app/config.py](../app/config.py).
 
 ## 1) Environment setup
@@ -78,7 +78,7 @@ Backend is now available at:
 - http://127.0.0.1:8000
 - OpenAPI docs: http://127.0.0.1:8000/docs
 
-Note on authentication: The backend issues a signed session cookie when you POST to /auth/login with the configured APP_PASSWORD. Cookie behavior varies by environment (SameSite/Lax in development). See the Configuration guide and [main.py](../main.py).
+Note on authentication: The backend issues a signed session cookie when you POST to /auth/login with the configured APP_PASSWORD. The cookie is SameSite=Lax, and Secure in production. See the Configuration guide and [main.py](../main.py).
 
 ## 3) Local development (Frontend)
 
@@ -92,8 +92,7 @@ Note on authentication: The backend issues a signed session cookie when you POST
 3. Access the app:
    - http://localhost:5173
 
-The frontend will call the backend at your configured base URL. For local development:
-- Either configure API calls to http://localhost:8000 and rely on CORS (allowed in [main.py](../main.py))
+The dev server passes `/api` and `/auth` on to the backend at http://localhost:8000. Set `VITE_BACKEND_URL` when starting it to use another address (see [vite.config.ts](../frontend/vite.config.ts)).
 
 Note on Vite build-time env:
 - VITE_* variables are compiled at build time. For production builds, see the Docker section and the Configuration guide.
@@ -152,23 +151,14 @@ If you change models or import new CSVs altering schema, create Alembic revision
 
 ## 7) Troubleshooting
 
-CORS (Cross-Origin Resource Sharing):
-- Symptom: Browser errors like “CORS policy” when calling backend from Vite dev server.
-- Resolution:
-  - Ensure you are accessing the frontend at an origin allowed by backend CORS (localhost:5173 is explicitly allowed in [main.py](../main.py)).
-  - For custom hostnames/ports, either:
-    - Add them via environment (CORS_ORIGINS, CORS_ORIGIN_REGEX). See [app/config.py](../app/config.py) and Configuration guide, or
-    - Use a Vite dev proxy to http://localhost:8000 to avoid cross-origin calls.
-
 Cookies (SameSite / Secure):
 - Symptom: Login not persisting; cookie not set or blocked.
 - Behavior:
-  - In development/docker (non-production), cookies are issued with SameSite=Lax and Secure=False.
-  - In production (ENV=production), cookies are issued with SameSite=None and Secure=True, requiring HTTPS.
+  - The cookie is SameSite=Lax, so the browser sends it only for the app's own pages.
+  - In production (ENV=production) it is also Secure, which requires HTTPS.
 - Resolution:
   - Use HTTPS in production to allow Secure cookies.
-  - For local development, use the Vite dev server at http://localhost:5173 and backend at http://localhost:8000 (works with SameSite=Lax).
-  - If embedding the app cross-site, ensure production HTTPS and SameSite=None are satisfied.
+  - For local development, open the app at the Vite dev server's address.
 
 Database connectivity:
 - Symptom: Startup error “Missing required environment variables: APP_PASSWORD, AUTH_SECRET” or DB connection errors.

@@ -1,11 +1,11 @@
 # Architecture
 
-This document describes the end-to-end architecture of the Urban Mining Screener (UMS): a Vite-based Single-Page Application (SPA) communicating with a FastAPI backend and a PostgreSQL database. It covers static serving in production/Docker, authentication via signed cookies, CORS, the request lifecycle, database migrations, and typical deployment topologies.
+This document describes the end-to-end architecture of the Urban Mining Screener (UMS): a Vite-based Single-Page Application (SPA) communicating with a FastAPI backend and a PostgreSQL database. It covers static serving in production/Docker, authentication via signed cookies, the request lifecycle, database migrations, and typical deployment topologies.
 
 - SPA (frontend) → FastAPI (backend) → PostgreSQL (DB)
 - Static assets are served by the backend in Docker/production
 - Authentication uses a signed cookie
-- CORS allows local development origins and selected cloud domains
+- Only the app's own pages may call the API (no CORS)
 - Database schema managed by Alembic migrations at startup in container environments
 
 Diagram:
@@ -22,7 +22,7 @@ Diagram:
 - Backend (FastAPI):
   - Application entry: [`main.py`](../main.py)
   - Dev server: uvicorn on port 8000
-  - CORS, auth cookie, static serving configuration in [`main.py`](../main.py)
+  - Auth cookie, static serving configuration in [`main.py`](../main.py)
   - Environment/Settings: [`app/config.py`](../app/config.py)
 
 - Database (PostgreSQL):
@@ -39,30 +39,19 @@ UMS uses a simple password-based login that issues a signed cookie. Authenticati
 - Session status endpoint: [`main.py:auth_status()`](../main.py:125)
 - Cookie configuration:
   - Name: `ums_auth`
-  - Signed with itsdangerous `URLSafeSerializer` using `AUTH_SECRET`
+  - Signed with itsdangerous `URLSafeTimedSerializer` using `AUTH_SECRET`; valid for seven days
   - Cookie security depends on ENV (see Cookie behavior in Configuration)
 
 Cookie security rules:
-- production (ENV=production): `secure=True`, `SameSite="none"` (requires HTTPS)
-- development/docker: `secure=False`, `SameSite="lax"`
+- `SameSite="lax"` everywhere, so another website cannot send requests with the user's sign-in
+- production (ENV=production): `secure=True` (requires HTTPS); development/docker: `secure=False`
 
 Helper:
 - `_is_cookie_secure()` toggles based on ENV: [`main.py`](../main.py:75)
 
-## CORS
+## Cross-origin requests
 
-CORS is configured to support local development and selected cloud origins.
-
-Configured in code:
-- Middleware setup: [`main.py`](../main.py:138)
-- Allow list includes localhost dev origins (5173, 3000, 8080)
-- Credentials allowed, all methods/headers permitted for dev convenience
-
-Environment variables:
-- `CORS_ORIGINS`, `CORS_ORIGIN_REGEX` are defined in settings for possible future use:
-  - [`app/config.py`](../app/config.py:35)
-
-See also the detailed configuration notes in [docs/configuration.md](configuration.md).
+The backend sends no CORS headers: in Docker and production it serves the frontend itself, and the Vite dev server passes `/api` and `/auth` on to it ([`vite.config.ts`](../frontend/vite.config.ts)).
 
 ## API Routers
 OpenAPI docs are available at `/docs`: configured in [`main.py`](../main.py:62).
@@ -74,8 +63,6 @@ OpenAPI docs are available at `/docs`: configured in [`main.py`](../main.py:62).
   - `APP_PASSWORD`, `AUTH_SECRET` must be set; application fails fast if missing: [`app/config.py`](../app/config.py:49)
 - Cookies:
   - Use HTTPS in production to satisfy browser requirements for `Secure` cookies
-- CORS:
-  - Dev-friendly configuration is permissive; validate production origin policies
 - Data inputs:
   - CSV ingestion endpoints are protected by session cookie
 

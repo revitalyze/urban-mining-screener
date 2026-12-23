@@ -77,7 +77,7 @@ Relationship to Pulse archetypes and regional extensions:
 
 ## Compatibility
 
-- Python 3.11, Node 18+ (recommended 20), Docker 24+, Compose v2.
+- Python 3.11, Node 22.12+ (recommended 26), Docker 24+, Compose v2.
 
 ## Licensing
 

@@ -1,10 +1,10 @@
 # Stage 1: Build frontend assets
-FROM node:20-alpine AS build-frontend
+FROM node:26-alpine AS build-frontend
 WORKDIR /app/frontend
 
 # Copy package files and install dependencies
 COPY frontend/package.json frontend/package-lock.json ./
-RUN npm install --frozen-lockfile
+RUN npm ci
 
 # Copy the rest of the frontend code
 COPY frontend/ ./

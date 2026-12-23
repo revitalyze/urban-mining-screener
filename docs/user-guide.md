@@ -10,8 +10,7 @@ This guide explains the end-to-end user flow “Eingabe Adresse → Auswahl Arch
 - Backend is running (dev: http://localhost:8000, Docker: http://127.0.0.1:8000)
 - Frontend is running (dev: http://localhost:5173; Docker: served by backend at /)
 - Authentication: The application uses a simple password-based login issuing a signed cookie, see [`main.py:auth_login()`](../main.py:98).
-  - In development/docker: SameSite=Lax, Secure=False
-  - In production: SameSite=None, Secure=True (HTTPS required)
+  - SameSite=Lax; in production also Secure (HTTPS required)
   - Details in: [docs/configuration.md](configuration.md)
 
 ## 1) Eingabe Adresse (Enter Address)
@@ -134,10 +133,8 @@ If the UI provides CSV export for results, the expected schema generally include
   - Cookie name: `ums_auth` (signed with `AUTH_SECRET`)
   - See cookie issuance in [`main.py:auth_login()`](../main.py:98)
 - Cookie behavior:
-  - Development/docker: SameSite=Lax, Secure=False
-  - Production: SameSite=None, Secure=True (requires HTTPS)
-- CORS:
-  - Local origins like http://localhost:5173 are allowed by default; see [`main.py`](../main.py)
+  - SameSite=Lax; in production also Secure (requires HTTPS)
+  - Valid for seven days
 
 ## Troubleshooting
 
@@ -145,10 +142,8 @@ If the UI provides CSV export for results, the expected schema generally include
   - The address could not be resolved or the building footprint is unavailable. Refer to API responses and logs for details.
 - Login fails repeatedly:
   - Ensure APP_PASSWORD is correctly configured and that cookies are not blocked by the browser policy for your environment (see [docs/configuration.md](configuration.md)).
-- CORS errors in browser console:
-  - For local dev, ensure frontend runs on http://localhost:5173 and backend on http://localhost:8000.
 - SPA calls wrong backend in Docker:
-  - Production endpoint is compiled at build time via `VITE_BACKEND_URL` in [`Dockerfile`](../Dockerfile). Rebuild with the desired URL.
+  - `VITE_BACKEND_URL` in the [`Dockerfile`](../Dockerfile) must stay empty: the pages call the backend that served them. Rebuild after changing it.
 
 ## Related Documentation
 

@@ -1,9 +1,9 @@
 # Configuration
 
-This document catalogs all configuration knobs for Urban Mining Screener (UMS), explains precedence rules, cookie security behavior, CORS, ports, and frontend build-time variables. Where decisions are pending, TODO placeholders are included.
+This document catalogs all configuration knobs for Urban Mining Screener (UMS), explains precedence rules, cookie security behavior, ports, and frontend build-time variables. Where decisions are pending, TODO placeholders are included.
 
 - Secrets required at startup: APP_PASSWORD, AUTH_SECRET (the backend will fail fast if missing).
-- ENV drives cookie security (Secure/SameSite mode).
+- ENV drives cookie security (Secure).
 - DATABASE_URL takes precedence over DB_* decomposition variables when provided.
 - Frontend’s VITE_BACKEND_URL is a build-time variable set in the Dockerfile stage.
 
@@ -39,7 +39,7 @@ Notes:
 | POSTGRES_USER | string |                                     "user" | No | Environment to postgres container; for DB bootstrap in Compose. | [`docker-compose.yml`](../docker-compose.yml) |
 | POSTGRES_PASSWORD | string |                                 "password" | No | Environment to postgres container; for DB bootstrap in Compose. | [`docker-compose.yml`](../docker-compose.yml) |
 | POSTGRES_DB | string |                                   "ums_db" | No | Environment to postgres container; for DB bootstrap in Compose. | [`docker-compose.yml`](../docker-compose.yml) |
-| VITE_BACKEND_URL | string (URL) |                                         "" | No | Frontend build-time API base URL. Set during Docker frontend build stage. Must be changed and image rebuilt to adjust. | [`Dockerfile`](../Dockerfile) |
+| VITE_BACKEND_URL | string (URL) |                                         "" | No | Frontend build-time API base URL. Leave it empty: the pages call the backend that served them. | [`Dockerfile`](../Dockerfile) |
 
 ## Database URL precedence
 
@@ -66,7 +66,7 @@ Cookie issuance occurs in [`main.py:auth_login()`](../main.py:98). The helper `_
 
 - production:
   - secure=True
-  - SameSite="none" (required when using Secure cookies across sites)
+  - SameSite="lax"
   - HTTPS required for cookie acceptance by modern browsers
 - development or docker:
   - secure=False
@@ -76,18 +76,6 @@ Cookie issuance occurs in [`main.py:auth_login()`](../main.py:98). The helper `_
 Operational guidance:
 - For production deployments behind TLS, ensure ENV=production and serve over HTTPS so the browser accepts Secure cookies.
 - For local dev, ENV should remain development (default) or docker (Compose sets ENV=docker).
-
-## CORS configuration
-
-Current behavior:
-- The backend explicitly configures CORS allow_origins and allow_origin_regex in code to support:
-  - http://localhost:5173 (Vite dev)
-  - http://localhost:3000
-  - http://localhost:8080
-  - http://127.0.0.1:8000
-
-Recommendations:
-- For local dev, use the Vite dev server at http://localhost:5173 and backend at http://localhost:8000 (CORS is already allowed).
 
 ## Ports and networking
 
@@ -104,10 +92,10 @@ VITE_BACKEND_URL is compiled into the frontend during build. In this repository,
 
 - [`Dockerfile`](../Dockerfile) sets:
   - ENV VITE_BACKEND_URL=""
-- To change the production API target, edit the ENV line in the Dockerfile and rebuild the image.
+- Leave it empty: the pages call the backend that served them. The backend refuses calls from another address.
 
 Local development:
-- When running `npm run dev` in the frontend, calls can be made directly to http://localhost:8000 (CORS allowed) or proxied via Vite dev server.
+- When running `npm run dev` in the frontend, calls go through the Vite dev server, which passes them on to http://localhost:8000.
 
 ## Configuration examples
 
@@ -152,7 +140,7 @@ DATABASE_URL=postgresql://ums:${DB_PASS}@${DB_HOST}:${DB_PORT}/ums_prod
 ## Related files
 
 - Settings and env loading: [`app/config.py`](../app/config.py)
-- Cookie issuance and SameSite/Secure toggle: [`main.py:auth_login()`](../main.py:98)
+- Cookie issuance and Secure toggle: [`main.py:auth_login()`](../main.py:98)
 - Compose environment and ports: [`docker-compose.yml`](../docker-compose.yml)
 - Entrypoint migrations: [`entrypoint.sh`](../entrypoint.sh)
 - Frontend build-time endpoint: [`Dockerfile`](../Dockerfile)

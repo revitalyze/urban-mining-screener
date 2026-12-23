@@ -18,7 +18,7 @@ Important files:
 ## Prerequisites
 
 - Python 3.11
-- Node.js 18+ (recommended 20)
+- Node.js 22.12+ (recommended 26)
 - Docker 24+
 - Docker Compose v2
 - PostgreSQL (only required if not using Docker Compose)
